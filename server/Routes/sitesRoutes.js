@@ -1,11 +1,30 @@
-import Router from "Router";
-import { createSites, getSites, updateSites, deleteSites } from "../Controllers/Sites";
+import Router from "express";
 
-const sitesRouter=Router();
+import {
+    createSites,
+    getSites,
+    updateSites,
+    updateSiteStatus,
+    deleteSites,
+} from "../Controllers/Sites.js";
+import { protect } from "../middleware/auth.js";
 
-sitesRouter.get("/",getSites);
-sitesRouter.post("/",createSites);
-sitesRouter.put("/:id",updateSites);
-sitesRouter.delete("/:id",deleteSites);
+
+const sitesRouter = Router();
+
+// GET all sites
+sitesRouter.get("/",protect, getSites);
+
+// CREATE site
+sitesRouter.post("/", protect, createSites);
+
+// UPDATE site
+sitesRouter.put("/:id",protect, updateSites);
+
+// UPDATE site status
+sitesRouter.patch("/:id/status",protect, updateSiteStatus);
+
+// DELETE site
+sitesRouter.delete("/:id", deleteSites);
 
 export default sitesRouter;

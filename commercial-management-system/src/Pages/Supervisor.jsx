@@ -1,6 +1,3 @@
-import React, { useCallback, useEffect, useMemo, useState } from "react";
-
-import { dummySupervisorData } from "../assets";
 
 import {
   PlusIcon,
@@ -14,53 +11,83 @@ import {
   SlidersHorizontal,
   UserRound,
 } from "lucide-react";
+
+import {
+  useCallback,
+  useEffect,
+  useMemo,
+  useState,
+} from "react";
+
 import api from "../axios/api";
+
 import SupervisorCard from "../Components/Supervisors/SupervisorCard";
 import SupervisorForm from "../Components/Supervisors/supervisorForm";
+import Loading from "../Components/Loading";
+
+// GET SITE NAME
+const getSiteName = (site) => {
+  if (typeof site === "string") {
+    return site;
+  }
+
+  return site?.siteName || "";
+};
 
 const Supervisor = () => {
   const [supervisor, setSupervisor] = useState([]);
   const [showModel, setShowModel] = useState(false);
   const [editSupervisor, setEditSupervisor] = useState(null);
-
+  const [sites, setSites] = useState([]);
   const [loading, setLoading] = useState(true);
   const [selectedSites, setSelectedSites] = useState("");
   const [search, setSearch] = useState("");
 
   // FETCH SUPERVISORS
-  const fetchSupervisor = useCallback(async() => {
-    setLoading(true);
+ const fetchSupervisor = useCallback(async () => {
+ 
 
     try {
-const response=await api.get("/supervisors");
-setSupervisor(response.data);
+        const response = await api.get("/supervisors");
+
+        const supervisorData = response.data.data || [];
+
+        setSupervisor(supervisorData);
+
+        console.log("Supervisor Data:", supervisorData);
+
     } catch (error) {
-      console.error("Error fetching supervisors:", error);
-      setSupervisor([]);
-    } finally {
-      setLoading(false);
+        console.error(
+            "Supervisor API Error:",
+            error.response?.data || error.message
+        );
+
+        setSupervisor([]);
+    } 
+}, []);
+
+  // FETCH SITES
+  const fetchSites = useCallback(async () => {
+    try {
+      const response = await api.get("/sites");
+
+      const sitesData = Array.isArray(response.data)
+        ? response.data
+        : response.data?.sites || response.data?.data || [];
+
+      setSites(sitesData);
+    } catch (error) {
+      console.error(
+        "Sites API Error:",
+        error.response?.data || error.message
+      );
+
+      setSites([]);
     }
+
+
   }, []);
 
-  // INITIAL DATA LOADING
-  useEffect(() => {
-    fetchSupervisor();
-  }, [fetchSupervisor]);
-
-  // UNIQUE SITES
-  const sites = useMemo(() => {
-    const allSites = supervisor.flatMap((sup) => {
-      if (Array.isArray(sup.sites)) {
-        return sup.sites;
-      }
-
-      return sup.sites ? [sup.sites] : [];
-    });
-
-    return [...new Set(allSites.filter(Boolean))].map((site) => ({
-      siteName: site,
-    }));
-  }, [supervisor]);
 
   // DASHBOARD STATISTICS
   const stats = useMemo(() => {
@@ -82,12 +109,31 @@ setSupervisor(response.data);
     };
   }, [supervisor, sites]);
 
-  // STATUS CHANGE
-  const handleStatusChange = async (sup) => {
-    try {
-      const newStatus =
-        sup.status?.toUpperCase() === "ACTIVE" ? "INACTIVE" : "ACTIVE";
+  // INITIAL DATA LOADING
+  useEffect(() => {
+    fetchSites();
+    fetchSupervisor();
 
+    const timer = setTimeout(() => {
+      setLoading(false);
+    }, 2000);
+
+    return () => clearTimeout(timer);
+  }, [fetchSites, fetchSupervisor]);
+
+  // STATUS CHANGE
+const handleStatusChange = async (sup) => {
+  try {
+    const newStatus =
+      sup.status?.toUpperCase() === "ACTIVE"
+        ? "INACTIVE"
+        : "ACTIVE";
+
+    const response = await api.put(`/supervisors/${sup._id}`, {
+      status: newStatus,
+    });
+
+    if (response.data.success) {
       setSupervisor((prev) =>
         prev.map((item) =>
           item._id === sup._id
@@ -95,10 +141,15 @@ setSupervisor(response.data);
             : item
         )
       );
-    } catch (error) {
-      console.error("Status update error:", error);
     }
-  };
+
+  } catch (error) {
+    console.error(
+      "Status Update Error:",
+      error.response?.data || error.message
+    );
+  }
+};
 
   // SEARCH AND FILTER
   const filtered = useMemo(() => {
@@ -106,25 +157,35 @@ setSupervisor(response.data);
       const fullName = `${sup.firstName || ""} ${sup.lastName || ""}`;
 
       const siteNames = Array.isArray(sup.sites)
-        ? sup.sites.join(" ")
-        : sup.sites || "";
+        ? sup.sites.map(getSiteName).join(" ")
+        : getSiteName(sup.sites);
 
       const searchText = `${fullName} ${siteNames}`.toLowerCase();
 
-      const matchesSearch = searchText.includes(search.toLowerCase());
+      const matchesSearch = searchText.includes(
+        search.toLowerCase()
+      );
 
       const matchesSite =
         !selectedSites ||
         (Array.isArray(sup.sites)
-          ? sup.sites.includes(selectedSites)
-          : sup.sites === selectedSites);
+          ? sup.sites.some(
+              (site) => getSiteName(site) === selectedSites
+            )
+          : getSiteName(sup.sites) === selectedSites);
 
       return matchesSearch && matchesSite;
     });
   }, [supervisor, search, selectedSites]);
 
   // STAT CARD COMPONENT
-  const StatCard = ({ title, value, icon: Icon, color, description }) => (
+  const StatCard = ({
+    title,
+    value,
+    icon: Icon,
+    color,
+    description,
+  }) => (
     <div className="group relative overflow-hidden rounded-2xl border border-slate-200/70 bg-white p-5 shadow-sm transition-all duration-300 hover:-translate-y-1 hover:shadow-lg">
 
       <div
@@ -160,14 +221,16 @@ setSupervisor(response.data);
     </div>
   );
 
+  if (loading) return <Loading />;
+
   return (
-    <div className="min-h-screen animate-fade-in space-y-7 pb-10">
+       <div className="min-h-screen animate-fade-in space-y-7 pb-10">
 
       {/* PAGE HEADER */}
       <div className="relative overflow-hidden rounded-3xl bg-gradient-to-br from-slate-900 via-blue-950 to-indigo-900 px-6 py-8 shadow-xl sm:px-8">
 
-        {/* Background Decorations */}
         <div className="absolute -right-16 -top-20 h-64 w-64 rounded-full bg-blue-500/20 blur-3xl" />
+
         <div className="absolute -bottom-24 right-1/3 h-52 w-52 rounded-full bg-indigo-400/20 blur-3xl" />
 
         <div className="relative z-10 flex flex-col justify-between gap-6 sm:flex-row sm:items-center">
@@ -251,7 +314,7 @@ setSupervisor(response.data);
             iconBg: "bg-violet-50",
             text: "text-violet-600",
           }}
-          description="Unique assigned project sites"
+          description="Registered project sites"
         />
 
       </div>
@@ -327,8 +390,11 @@ setSupervisor(response.data);
                 <option value="">All Sites</option>
 
                 {sites.map((site) => (
-                  <option key={site.siteName} value={site.siteName}>
-                    {site.siteName}
+                  <option
+                    key={site._id || site.siteName}
+                    value={getSiteName(site)}
+                  >
+                    {getSiteName(site)}
                   </option>
                 ))}
 
@@ -354,35 +420,7 @@ setSupervisor(response.data);
         </div>
 
         {/* SUPERVISOR CARDS */}
-        {loading ? (
-
-          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
-
-            {[1, 2, 3, 4].map((item) => (
-              <div
-                key={item}
-                className="h-64 animate-pulse rounded-2xl border border-slate-200 bg-white p-5"
-              >
-                <div className="mb-5 flex items-center gap-3">
-                  <div className="h-14 w-14 rounded-full bg-slate-200" />
-
-                  <div className="flex-1 space-y-2">
-                    <div className="h-3 w-3/4 rounded bg-slate-200" />
-                    <div className="h-3 w-1/2 rounded bg-slate-100" />
-                  </div>
-                </div>
-
-                <div className="space-y-3">
-                  <div className="h-3 w-full rounded bg-slate-100" />
-                  <div className="h-3 w-4/5 rounded bg-slate-100" />
-                  <div className="h-10 w-full rounded-lg bg-slate-100" />
-                </div>
-              </div>
-            ))}
-
-          </div>
-
-        ) : filtered.length === 0 ? (
+        {filtered.length === 0 ? (
 
           /* EMPTY STATE */
           <div className="rounded-3xl border border-dashed border-slate-300 bg-white px-5 py-16 text-center shadow-sm">
@@ -502,6 +540,8 @@ setSupervisor(response.data);
                   fetchSupervisor();
                 }}
                 onCancel={() => setShowModel(false)}
+                sites={sites}
+
               />
 
             </div>
@@ -561,6 +601,7 @@ setSupervisor(response.data);
               <SupervisorForm
                 initialData={editSupervisor}
                 supervisor={editSupervisor}
+                sites={sites}
                 onSuccess={() => {
                   setEditSupervisor(null);
                   fetchSupervisor();

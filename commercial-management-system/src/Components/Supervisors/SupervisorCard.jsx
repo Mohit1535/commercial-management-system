@@ -8,13 +8,15 @@ import {
   Pencil,
   Trash2,
 } from "lucide-react";
+import api from "../../axios/api";
+import toast from "react-hot-toast";
 
 const SupervisorCard = ({ supervisor, onEdit, onDelete, onStatusChange }) => {
   // Status
-  const isActive = supervisor?.status === "Active";
+  const isActive = supervisor?.status?.toUpperCase()=== "ACTIVE";
 
   // Name
-  const fullName = supervisor?.supervisorName || "Unknown Supervisor";
+  const fullName =supervisor.firstName || "Unknown Supervisor";
 
   // Initials
   const initials = fullName
@@ -29,6 +31,32 @@ const SupervisorCard = ({ supervisor, onEdit, onDelete, onStatusChange }) => {
   const sites = Array.isArray(supervisor?.sites)
     ? supervisor.sites.join(", ")
     : supervisor?.sites || "N/A";
+
+const handleDelete=async(e)=>{
+  e.preventDefault();
+  try{
+if(!window.confirm("Are you sure want to delete the supervisor records")){
+return;
+}
+await api.delete(`/supervisors/${supervisor._id}`);
+
+if(onDelete){
+onDelete()
+toast.success("Supervisor deleted successfully");
+}
+
+}
+  catch(error){
+    console.error(
+      "Delete Student Error:",
+      error.response?.data || error.message
+    );
+
+    toast.error("Failed to delete student");
+  }
+  }
+
+
 
   return (
     <div className="group relative w-full overflow-hidden rounded-3xl border border-slate-100 bg-white/80 p-0.5 shadow-xl shadow-indigo-500/5 backdrop-blur-xl transition-all duration-300 hover:-translate-y-1.5 hover:shadow-2xl hover:shadow-indigo-500/15">
@@ -107,9 +135,9 @@ const SupervisorCard = ({ supervisor, onEdit, onDelete, onStatusChange }) => {
           <div className="pt-12">
             <h3
               className="truncate text-lg font-bold tracking-tight text-slate-800"
-              title={fullName}
+            title={supervisor.firstName}
             >
-              {fullName}
+              {supervisor.firstName}
             </h3>
           </div>
         </div>
@@ -142,30 +170,35 @@ const SupervisorCard = ({ supervisor, onEdit, onDelete, onStatusChange }) => {
           )}
 
           {/* Sites */}
-          <div className="flex items-start gap-2 rounded-xl border border-blue-100 bg-blue-50/50 px-3 py-2">
+
+          {supervisor?.sites && (
+      <div className="flex items-start gap-2 rounded-xl border border-blue-100 bg-blue-50/50 px-3 py-2">
             <MapPin size={13} className="mt-0.5 shrink-0 text-blue-600" />
 
             <span className="text-xs font-semibold text-blue-950 break-words">
-              {sites || "N/A"}
+              {supervisor?.sites || "N/A"}
             </span>
           </div>
+          )}
+          
+    
 
           {/* ACTIONS */}
           <div className="flex items-center gap-2 pt-2">
 
             {/* STATUS */}
-            <button
-              type="button"
-              onClick={() => onStatusChange?.(supervisor)}
-              className={`flex flex-1 items-center justify-center gap-1.5 rounded-xl py-2.5 text-xs font-semibold transition-all duration-200 ${
-                isActive
-                  ? "bg-emerald-50 text-emerald-600 hover:bg-emerald-600 hover:text-white"
-                  : "bg-slate-100 text-slate-500 hover:bg-emerald-600 hover:text-white"
-              }`}
-            >
-              <ShieldCheck size={13} />
-              {isActive ? "Active" : "Inactive"}
-            </button>
+        <button
+  type="button"
+  onClick={() => onStatusChange?.(supervisor)}
+  className={`flex flex-1 items-center justify-center gap-1.5 rounded-xl py-2.5 text-xs font-semibold transition-all duration-200 ${
+    isActive
+      ? "bg-emerald-50 text-emerald-600 hover:bg-rose-600 hover:text-white"
+      : "bg-slate-100 text-slate-500 hover:bg-emerald-600 hover:text-white"
+  }`}
+>
+  <ShieldCheck size={13} />
+  {isActive ? "Deactivate" : "Activate"}
+</button>
 
             {/* EDIT */}
             <button
@@ -180,7 +213,7 @@ const SupervisorCard = ({ supervisor, onEdit, onDelete, onStatusChange }) => {
             {/* DELETE */}
             <button
               type="button"
-              onClick={() => onDelete?.(supervisor)}
+              onClick={handleDelete}
               className="flex h-9 w-9 items-center justify-center rounded-xl border border-rose-100 bg-rose-50 text-rose-600 transition-all duration-200 hover:bg-rose-600 hover:text-white hover:shadow-lg hover:shadow-rose-500/20 active:scale-95"
               title="Delete Record"
             >

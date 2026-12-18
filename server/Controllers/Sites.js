@@ -1,159 +1,259 @@
-import { Sites } from "../../commercial-management-system/src/assets";
-import Site from "../Models/Sites"
-
 import Site from "../Models/Sites.js";
 
+// =====================================================
+// GET ALL SITES
+// =====================================================
 export const getSites = async (req, res) => {
-  try {
-    const session = req.session;
+    try {
+        const session = req.session;
 
-    if (session.role === "ADMIN") {
-      const filter = {};
+        if (!session || session.role !== "ADMIN") {
+            return res.status(403).json({
+                success: false,
+                message: "Access denied",
+            });
+        }
 
-      if (req.query.siteName) {
-        filter.siteName = req.query.siteName;
-      }
+        const filter = {};
 
-      if (req.query.status) {
-        filter.status = req.query.status.toUpperCase();
-      }
+        // Search by site name
+        if (req.query.siteName) {
+            filter.siteName = {
+                $regex: req.query.siteName,
+                $options: "i",
+            };
+        }
 
-      const sites = await Site.find(filter)
-        .sort({ createdAt: -1 })
-        .lean();
+        // Filter by status
+        if (req.query.status) {
+            filter.status = req.query.status.toUpperCase();
+        }
 
-      return res.status(200).json({
-        success: true,
-        sites,
-      });
+        const sites = await Site.find(filter)
+            .sort({ createdAt: -1 })
+            .lean();
+
+        return res.status(200).json({
+            success: true,
+            count: sites.length,
+            sites,
+        });
+
+    } catch (error) {
+        console.error("Get Sites Error:", error);
+
+        return res.status(500).json({
+            success: false,
+            message: "Failed to fetch sites",
+        });
     }
-
-    return res.status(403).json({
-      success: false,
-      message: "Access denied",
-    });
-  } catch (error) {
-    console.error("Get Sites Error:", error);
-
-    return res.status(500).json({
-      success: false,
-      error: "Failed to fetch Sites",
-    });
-  }
 };
 
+// =====================================================
+// CREATE SITE
+// =====================================================
 export const createSites = async (req, res) => {
-  try {
-    const session = req.session;
+    try {
+        const session = req.session;
 
-    if (session.role !== "ADMIN") {
-      return res.status(403).json({
-        success: false,
-        error: "Access denied. Admin only.",
-      });
+        if (!session || session.role !== "ADMIN") {
+            return res.status(403).json({
+                success: false,
+                message: "Access denied. Admin only.",
+            });
+        }
+
+        const { siteName, status } = req.body;
+
+        // Validation
+        if (!siteName || !siteName.trim()) {
+            return res.status(400).json({
+                success: false,
+                message: "Site name is required",
+            });
+        }
+
+        // Create site
+        const site = await Site.create({
+            siteName: siteName.trim(),
+            status: status || "ACTIVE",
+        });
+
+        return res.status(201).json({
+            success: true,
+            message: "Site created successfully",
+            site,
+        });
+
+    } catch (error) {
+        console.error("Create Site Error:", error);
+
+        return res.status(500).json({
+            success: false,
+            message: "Failed to create site",
+        });
     }
-
-    const { siteName, status } = req.body;
-
-    if (!siteName) {
-      return res.status(400).json({
-        success: false,
-        error: "Site name is required",
-      });
-    }
-
-    const sites = await Site.create({
-      siteName,
-      status: status || "ACTIVE",
-    });
-
-    return res.status(201).json({
-      success: true,
-      message: "Site created successfully",
-      sites,
-    });
-  } catch (error) {
-    console.error("Create Site Error:", error);
-
-    return res.status(500).json({
-      success: false,
-      error: "Failed to create site",
-    });
-  }
 };
 
+// =====================================================
+// UPDATE SITE
+// =====================================================
 export const updateSites = async (req, res) => {
-  try {
-    const session = req.session;
+    try {
+        const session = req.session;
 
-    if (session.role !== "ADMIN") {
-      return res.status(403).json({
-        error: "Access denied",
-      });
+        if (!session || session.role !== "ADMIN") {
+            return res.status(403).json({
+                success: false,
+                message: "Access denied. Admin only.",
+            });
+        }
+
+        const { id } = req.params;
+        const { siteName, status } = req.body;
+
+        // Validation
+        if (!siteName || !siteName.trim()) {
+            return res.status(400).json({
+                success: false,
+                message: "Site name is required",
+            });
+        }
+
+        if (status && !["ACTIVE", "INACTIVE"].includes(status)) {
+            return res.status(400).json({
+                success: false,
+                message: "Invalid status",
+            });
+        }
+
+        const site = await Site.findByIdAndUpdate(
+            id,
+            {
+                siteName: siteName.trim(),
+                status: status || "ACTIVE",
+            },
+            {
+                new: true,
+                runValidators: true,
+            }
+        );
+
+        if (!site) {
+            return res.status(404).json({
+                success: false,
+                message: "Site not found",
+            });
+        }
+
+        return res.status(200).json({
+            success: true,
+            message: "Site updated successfully",
+            site,
+        });
+
+    } catch (error) {
+        console.error("Update Site Error:", error);
+
+        return res.status(500).json({
+            success: false,
+            message: "Failed to update site",
+        });
     }
+};
 
-    const { id } = req.params;
-    const { siteName, status } = req.body;
+// =====================================================
+// UPDATE SITE STATUS
+// =====================================================
+export const updateSiteStatus = async (req, res) => {
+    try {
+        const session = req.session;
 
-    const site = await Site.findByIdAndUpdate(
-      id,
-      {
-        siteName,
-        status,
-      },
-      { new: true, runValidators: true }
-    );
+        if (!session || session.role !== "ADMIN") {
+            return res.status(403).json({
+                success: false,
+                message: "Access denied. Admin only.",
+            });
+        }
 
-    if (!site) {
-      return res.status(404).json({
-        error: "Site not found",
-      });
+        const { id } = req.params;
+        const { status } = req.body;
+
+        if (!["ACTIVE", "INACTIVE"].includes(status)) {
+            return res.status(400).json({
+                success: false,
+                message: "Status must be ACTIVE or INACTIVE",
+            });
+        }
+
+        const site = await Site.findByIdAndUpdate(
+            id,
+            { status },
+            {
+                new: true,
+                runValidators: true,
+            }
+        );
+
+        if (!site) {
+            return res.status(404).json({
+                success: false,
+                message: "Site not found",
+            });
+        }
+
+        return res.status(200).json({
+            success: true,
+            message: "Site status updated successfully",
+            site,
+        });
+
+    } catch (error) {
+        console.error("Update Site Status Error:", error);
+
+        return res.status(500).json({
+            success: false,
+            message: "Failed to update site status",
+        });
     }
+};
 
-    return res.status(200).json({
-      success: true,
-      message: "Site updated successfully",
-      site,
-    });
-  } catch (error) {
-    console.log(error);
-
-    return res.status(500).json({
-      error: "Failed to update the site",
-    });
-  }
-}
-
+// =====================================================
+// DELETE SITE
+// =====================================================
 export const deleteSites = async (req, res) => {
     try {
         const session = req.session;
         const { id } = req.params;
 
-        if (session.role === "ADMIN") {
-            const sites = await Sites.findByIdAndDelete(id);
-
-            if (!sites) {
-                return res.status(404).json({
-                    success: false,
-                    error: "Site not found"
-                });
-            }
-
-            return res.status(200).json({
-                success: true,
-                message: "Site deleted successfully",
-                sites
+        if (!session || session.role !== "ADMIN") {
+            return res.status(403).json({
+                success: false,
+                message: "Access denied. Admin only.",
             });
         }
 
-        return res.status(403).json({
-            success: false,
-            error: "Access denied. Only admin can delete sites."
+        const site = await Site.findByIdAndDelete(id);
+
+        if (!site) {
+            return res.status(404).json({
+                success: false,
+                message: "Site not found",
+            });
+        }
+
+        return res.status(200).json({
+            success: true,
+            message: "Site deleted successfully",
+            site,
         });
+
     } catch (error) {
+        console.error("Delete Site Error:", error);
+
         return res.status(500).json({
             success: false,
-            error: "Failed to delete site"
+            message: "Failed to delete site",
         });
     }
 };

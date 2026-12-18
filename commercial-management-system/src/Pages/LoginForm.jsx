@@ -12,9 +12,11 @@ import {
   Loader2,
 } from "lucide-react";
 
-import { Link } from "react-router-dom";
+import { Link, useNavigate } from "react-router-dom";
 import LoginLeftSide from "../Components/LoginLeftSide";
 
+import api from "../axios/api";
+import { useAuth } from "../Context/authContext.jsx";
 const LoginForm = ({ title, role, subtitle }) => {
 
   const [userName, setUserName] = useState("");
@@ -22,7 +24,10 @@ const LoginForm = ({ title, role, subtitle }) => {
   const [error, setError] = useState("");
   const [showPassword, setShowPassword] = useState(false);
   const [loading, setLoading] = useState(false);
-
+  const {login}=useAuth();
+  const navigate=useNavigate();
+  const {user}=useAuth();
+  const isAdmin=user?.role==="ADMIN"
   // Login Handler
   const handleSubmit = async (e) => {
     e.preventDefault();
@@ -36,6 +41,13 @@ const LoginForm = ({ title, role, subtitle }) => {
 
     try {
       setLoading(true);
+const user=await login(
+  userName,
+  password,
+  role
+);
+{isAdmin?navigate("/supervisors"):navigate("/requirements")};
+console.log(user);
 
       // Connect your existing login API here.
       // Example:
@@ -43,10 +55,11 @@ const LoginForm = ({ title, role, subtitle }) => {
 
     } catch (err) {
 
-      setError(
-        err.response?.data?.message ||
-        "Something went wrong. Please try again."
-      );
+setError(
+    err.response?.data?.error ||
+    err.response?.data?.message ||
+    "Something went wrong. Please try again."
+);
 
     } finally {
       setLoading(false);

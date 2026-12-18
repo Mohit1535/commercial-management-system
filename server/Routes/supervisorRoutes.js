@@ -1,11 +1,28 @@
-import Router from "express";
-import { getSupervisor, createSupervisor, deleteSupervisor, updateSupervisor } from "../Controllers/Supervisor.js";
+import express from "express";
 
-const supervisorRouter=Router();
+import {
+  getSupervisor,
+  createSupervisor,
+  deleteSupervisor,
+  updateSupervisor,
+  getMySupervisor
+} from "../Controllers/Supervisor.js";
 
-supervisorRouter.get("/",getSupervisor);
-supervisorRouter.post("/",createSupervisor);
-supervisorRouter.get("/",updateSupervisor);
-supervisorRouter.get("/",deleteSupervisor);
+import { protectAdmin, protect } from "../middleware/auth.js";
+
+const supervisorRouter = express.Router();
+
+// Get all supervisors
+
+supervisorRouter.get("/my-supervisors", protect, getMySupervisor);
+
+// Admin routes
+supervisorRouter.get("/", protect, protectAdmin, getSupervisor);
+
+supervisorRouter.post("/", protect, protectAdmin, createSupervisor);
+
+supervisorRouter.put("/:id", protect, protectAdmin, updateSupervisor);
+
+supervisorRouter.delete("/:id", protect, protectAdmin, deleteSupervisor);
 
 export default supervisorRouter;

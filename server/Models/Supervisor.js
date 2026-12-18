@@ -30,7 +30,12 @@ const supervisorSchema = new mongoose.Schema(
             type: [String],
             default: []
         },
-
+    status:{
+        type:String,
+        enum:["ACTIVE","INACTIVE"],
+        default:"ACTIVE",
+        required:true
+    }
     },
     {
         timestamps: true,

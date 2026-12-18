@@ -1,14 +1,32 @@
 import { Loader2, Plus } from "lucide-react";
-import { useState } from "react";
+import { useState, useEffect } from "react";
+import toast from "react-hot-toast";
+import api from "../../axios/api";
+
 const SiteForm = ({ initialData, onSuccess, onCancel }) => {
 
     const [formData, setFormData] = useState({
-        siteName: initialData?.siteName || "",
-        status: initialData?.status || "ACTIVE",
+        siteName: "",
+        status: "ACTIVE",
     });
 
     const [submitting, setSubmitting] = useState(false);
 
+    const isEditMode = !!initialData;
+
+    // =========================================
+    // RESET FORM WHEN INITIAL DATA CHANGES
+    // =========================================
+    useEffect(() => {
+        setFormData({
+            siteName: initialData?.siteName || "",
+            status: initialData?.status || "ACTIVE",
+        });
+    }, [initialData]);
+
+    // =========================================
+    // HANDLE CHANGE
+    // =========================================
     const handleChange = (e) => {
         const { name, value } = e.target;
 
@@ -18,6 +36,9 @@ const SiteForm = ({ initialData, onSuccess, onCancel }) => {
         }));
     };
 
+    // =========================================
+    // HANDLE SUBMIT
+    // =========================================
     const handleSubmit = async (e) => {
         e.preventDefault();
 
@@ -29,21 +50,34 @@ const SiteForm = ({ initialData, onSuccess, onCancel }) => {
         try {
             setSubmitting(true);
 
-            if (initialData?._id) {
-                await api.put(`/sites/${initialData._id}`, formData);
-                toast.success("Site updated successfully");
-            } else {
-                await api.post("/sites", formData);
-                toast.success("Site added successfully");
+            const url = isEditMode
+                ? `/sites/${initialData._id}`
+                : "/sites";
+
+            const method = isEditMode ? "put" : "post";
+
+            const response = await api[method](url, {
+                siteName: formData.siteName.trim(),
+                status: formData.status,
+            });
+
+            toast.success(
+                isEditMode
+                    ? "Site updated successfully"
+                    : "Site created successfully"
+            );
+
+            if (onSuccess) {
+                onSuccess(response.data);
             }
 
-            onSuccess();
-
         } catch (error) {
-            console.error("Site form error:", error);
+            console.error("Site Form Error:", error);
 
             toast.error(
-                error.response?.data?.message || "Something went wrong"
+                error.response?.data?.message ||
+                error.response?.data?.error ||
+                "Something went wrong"
             );
 
         } finally {
@@ -51,11 +85,16 @@ const SiteForm = ({ initialData, onSuccess, onCancel }) => {
         }
     };
 
+    // =========================================
+    // UI
+    // =========================================
     return (
         <form onSubmit={handleSubmit} className="space-y-5">
 
             {/* SITE NAME */}
+
             <div>
+
                 <label className="mb-2 block text-sm font-semibold text-slate-700">
                     Site Name <span className="text-red-500">*</span>
                 </label>
@@ -66,18 +105,17 @@ const SiteForm = ({ initialData, onSuccess, onCancel }) => {
                     value={formData.siteName}
                     onChange={handleChange}
                     placeholder="Enter site name"
+                    maxLength={150}
+                    autoFocus
                     className="w-full rounded-xl border border-slate-200 bg-slate-50 px-4 py-3 text-sm outline-none transition focus:border-blue-400 focus:bg-white focus:ring-4 focus:ring-blue-100"
                 />
+
             </div>
 
-            {/* ADDRESS */}
-           
-
-            {/* DESCRIPTION */}
-       
-
             {/* STATUS */}
+
             <div>
+
                 <label className="mb-2 block text-sm font-semibold text-slate-700">
                     Status
                 </label>
@@ -91,16 +129,18 @@ const SiteForm = ({ initialData, onSuccess, onCancel }) => {
                     <option value="ACTIVE">Active</option>
                     <option value="INACTIVE">Inactive</option>
                 </select>
+
             </div>
 
             {/* BUTTONS */}
+
             <div className="flex flex-col-reverse gap-3 pt-3 sm:flex-row sm:justify-end">
 
                 <button
                     type="button"
                     onClick={onCancel}
                     disabled={submitting}
-                    className="rounded-xl border border-slate-200 px-5 py-3 text-sm font-semibold text-slate-600 transition hover:bg-slate-100"
+                    className="rounded-xl border border-slate-200 px-5 py-3 text-sm font-semibold text-slate-600 transition hover:bg-slate-100 disabled:opacity-50"
                 >
                     Cancel
                 </button>
@@ -118,7 +158,7 @@ const SiteForm = ({ initialData, onSuccess, onCancel }) => {
                     ) : (
                         <>
                             <Plus size={17} />
-                            {initialData ? "Update Site" : "Add Site"}
+                            {isEditMode ? "Update Site" : "Add Site"}
                         </>
                     )}
                 </button>
@@ -128,4 +168,5 @@ const SiteForm = ({ initialData, onSuccess, onCancel }) => {
         </form>
     );
 };
-export default SiteForm
+
+export default SiteForm;

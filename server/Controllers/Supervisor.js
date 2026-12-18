@@ -5,38 +5,50 @@ import User from "../Models/user.js";
 // ================= GET SUPERVISORS =================
 
 
-export const getMySupervisor=async(req,res)=>{
-  try{
-const session=req.session;
-if(!session?.userId){
-        return res.status(401).json({
+export const getMySupervisor = async (req, res) => {
+  try {
+    console.log("GET MY SUPERVISOR ROUTE HIT");
+
+    const session = req.session;
+
+    console.log("SESSION:", session);
+
+    if (!session?.userId) {
+      return res.status(401).json({
         success: false,
         message: "User is not authenticated.",
       });
-}
+    }
 
-const supervisor=await Supervisor.findOne({userId:session.userId}).select("firstName lastName contactNo userName sites").lean();
+    const supervisor = await Supervisor.findOne({
+      userId: session.userId,
+    })
+      .select("firstName lastName contactNo userName sites userId")
+      .lean();
+
+    console.log("SUPERVISOR FOUND:", supervisor);
 
     if (!supervisor) {
       return res.status(404).json({
         success: false,
-        message: "Supervisor not found.",
+        message: "Supervisor not found for this user.",
+        userId: session.userId,
       });
     }
 
     return res.status(200).json({
-      
+      success: true,
       supervisor: {
         ...supervisor,
         id: supervisor._id.toString(),
         sites: Array.isArray(supervisor.sites)
           ? supervisor.sites
-          : supervisor.sites
-            ? [supervisor.sites]
-            : [],}
-    })
-  }
-  catch(error){
+          : [],
+      },
+    });
+
+  } catch (error) {
+    console.error("GET MY SUPERVISOR ERROR:", error);
 
     return res.status(500).json({
       success: false,
@@ -44,7 +56,7 @@ const supervisor=await Supervisor.findOne({userId:session.userId}).select("first
       error: error.message,
     });
   }
-}
+};
 export const getSupervisor = async (req, res) =>  {
   try {
     const session = req.session;
@@ -119,10 +131,11 @@ export const createSupervisor = async (req, res) => {
       password,
       sites,
       contactNo,
+      status
     } = req.body;
 
     // Validation
-    if (!firstName || !lastName || !userName || !password || !contactNo) {
+    if (!firstName || !lastName || !userName || !password || !contactNo || !status) {
       return res.status(400).json({
         success: false,
         message: "Please fill all required fields",
@@ -162,12 +175,16 @@ export const createSupervisor = async (req, res) => {
       role: "SUPERVISOR",
     });
 
+    const normalizedStatus=status.trim().toLowerCase();
+
+    
     // Create Supervisor
     const supervisor = await Supervisor.create({
       userId: user._id,
       firstName,
       lastName,
       sites: siteArray,
+      status:normalizedStatus==="ACTIVE"?"ACTIVE":"INACTIVE",
       contactNo,
     });
 
@@ -194,12 +211,20 @@ export const createSupervisor = async (req, res) => {
 // ================= UPDATE SUPERVISOR =================
 export const updateSupervisor = async (req, res) => {
   try {
-    const { firstName, lastName, userName, sites, password, contactNo } =
-      req.body;
+    const {
+      firstName,
+      lastName,
+      userName,
+      sites,
+      password,
+      contactNo,
+      status,
+    } = req.body;
 
     const { id } = req.params;
     const session = req.session;
 
+    // Check admin authorization
     if (!session || session.role !== "ADMIN") {
       return res.status(403).json({
         success: false,
@@ -207,6 +232,7 @@ export const updateSupervisor = async (req, res) => {
       });
     }
 
+    // Find supervisor
     const supervisor = await Supervisor.findById(id);
 
     if (!supervisor) {
@@ -216,61 +242,116 @@ export const updateSupervisor = async (req, res) => {
       });
     }
 
-    const siteArray = Array.isArray(sites)
-      ? sites
-      : sites
-      ? [sites]
-      : [];
+    // Update sites only when provided
+    if (sites !== undefined) {
+      const siteArray = Array.isArray(sites)
+        ? sites
+        : sites
+        ? [sites]
+        : [];
 
-    if (siteArray.length === 0) {
-      return res.status(400).json({
-        success: false,
-        message: "Please assign at least one site",
-      });
+      if (siteArray.length === 0) {
+        return res.status(400).json({
+          success: false,
+          message: "Please assign at least one site",
+        });
+      }
+
+      supervisor.sites = siteArray;
     }
 
-    // Update Supervisor details
-    supervisor.firstName = firstName;
-    supervisor.lastName = lastName;
-    supervisor.contactNo = contactNo;
-    supervisor.sites = siteArray;
+    // Update status
+    if (status !== undefined) {
+      if (typeof status !== "string") {
+        return res.status(400).json({
+          success: false,
+          message: "Invalid status",
+        });
+      }
 
-    await supervisor.save();
+      const normalizedStatus = status.trim().toUpperCase();
 
-    // Check username duplication (excluding current User)
-    const existingUser = await User.findOne({
-      userName,
-      _id: { $ne: supervisor.userId },
-    });
+      if (!["ACTIVE", "INACTIVE"].includes(normalizedStatus)) {
+        return res.status(400).json({
+          success: false,
+          message: "Invalid status. Use ACTIVE or INACTIVE",
+        });
+      }
 
-    if (existingUser) {
-      return res.status(409).json({
-        success: false,
-        message: "Username already exists",
-      });
+      supervisor.status = normalizedStatus;
     }
 
-    const updateData = { userName };
+    // Update supervisor details only when provided
+    if (firstName !== undefined) {
+      supervisor.firstName = firstName;
+    }
 
+    if (lastName !== undefined) {
+      supervisor.lastName = lastName;
+    }
+
+    if (contactNo !== undefined) {
+      supervisor.contactNo = contactNo;
+    }
+
+    // Check username duplication
+    const updateData = {};
+
+    if (userName !== undefined) {
+      const existingUser = await User.findOne({
+        userName,
+        _id: { $ne: supervisor.userId },
+      });
+
+      if (existingUser) {
+        return res.status(409).json({
+          success: false,
+          message: "Username already exists",
+        });
+      }
+
+      updateData.userName = userName;
+    }
+
+    // Hash password
     if (password?.trim()) {
       updateData.password = await bcrypt.hash(password, 10);
     }
 
-    const user = await User.findByIdAndUpdate(
-      supervisor.userId,
-      updateData,
-      { new: true }
-    ).select("-password");
+    // Find User
+    const user = await User.findById(supervisor.userId);
+
+    if (!user) {
+      return res.status(404).json({
+        success: false,
+        message: "User not found",
+      });
+    }
+ 
+    // Update username
+    if (updateData.userName !== undefined) {
+      user.userName = updateData.userName;
+    }
+
+    // Update password
+    if (updateData.password !== undefined) {
+      user.password = updateData.password;
+    }
+
+    // Save changes
+    await user.save();
+    await supervisor.save();
 
     return res.status(200).json({
       success: true,
       message: "Supervisor updated successfully",
       supervisor: {
         ...supervisor.toObject(),
-        userName: user?.userName || "",
+        userName: user.userName,
         supervisorName: `${supervisor.firstName} ${supervisor.lastName}`,
       },
     });
+
   } catch (error) {
     console.error("Update Supervisor Error:", error);
 
@@ -281,7 +362,6 @@ export const updateSupervisor = async (req, res) => {
     });
   }
 };
-
 // ================= DELETE SUPERVISOR =================
 export const deleteSupervisor = async (req, res) => {
   try {

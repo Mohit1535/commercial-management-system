@@ -1,4 +1,9 @@
-import React, { useState, useMemo, useCallback, useEffect } from "react";
+import React, {
+    useState,
+    useMemo,
+    useCallback,
+    useEffect,
+} from "react";
 
 import {
     BriefcaseBusiness,
@@ -10,13 +15,15 @@ import {
     X,
     SlidersHorizontal,
     Building2,
-    Loader2,
     RefreshCw,
 } from "lucide-react";
 
 import toast from "react-hot-toast";
 import SiteForm from "../Components/Sites/siteForm";
 import SiteCard from "../Components/Sites/siteCard";
+import api from "../axios/api";
+import Loading from "../Components/Loading";
+
 // =====================================================
 // STAT CARD
 // =====================================================
@@ -56,54 +63,46 @@ const StatCard = ({ title, value, icon: Icon, color, description }) => (
     </div>
 );
 
-
-// =====================================================
-// SITE FORM
-// =====================================================
-
-
-
-// =====================================================
-// SITE CARD
-// =====================================================
-
-
-
 // =====================================================
 // MAIN SITES COMPONENT
 // =====================================================
 const Sites = () => {
 
     const [sites, setSites] = useState([]);
+
     const [showModel, setShowModel] = useState(false);
     const [editSite, setEditSite] = useState(null);
 
     const [search, setSearch] = useState("");
     const [selectedStatus, setSelectedStatus] = useState("");
 
-    const [loading, setLoading] = useState(false);
-
+    const [loading, setLoading] = useState(true);
+    const [deletingId, setDeletingId] = useState(null);
+    const [updatingStatusId, setUpdatingStatusId] = useState(null);
 
     // =================================================
     // FETCH SITES
     // =================================================
     const fetchSites = useCallback(async () => {
         try {
-            setLoading(true);
+            
+setLoading(true)
+            const response = await api.get("/sites");
 
-            // const { data } = await api.get("/sites");
+            const siteData =
+                response.data.sites ||
+                response.data.site ||
+                response.data;
 
-            setSites(
-                Array.isArray(data)
-                    ? data
-                    : data.sites || []
-            );
+            setSites(Array.isArray(siteData) ? siteData : []);
 
         } catch (error) {
-            console.error("Fetch sites error:", error);
+            console.error("Fetch Sites Error:", error);
 
             toast.error(
-                error.response?.data?.message || "Failed to fetch sites"
+                error.response?.data?.message ||
+                error.response?.data?.error ||
+                "Failed to fetch sites"
             );
 
         } finally {
@@ -111,9 +110,8 @@ const Sites = () => {
         }
     }, []);
 
-
     // =================================================
-    // FILTERED SITES
+    // FILTER SITES
     // =================================================
     const filtered = useMemo(() => {
 
@@ -128,10 +126,10 @@ const Sites = () => {
                 : true;
 
             return matchesSearch && matchesStatus;
+
         });
 
     }, [sites, search, selectedStatus]);
-
 
     // =================================================
     // DASHBOARD DATA
@@ -156,7 +154,6 @@ const Sites = () => {
 
     }, [sites]);
 
-
     // =================================================
     // DELETE SITE
     // =================================================
@@ -167,35 +164,39 @@ const Sites = () => {
             return;
         }
 
-        if (!window.confirm(`Are you sure you want to delete "${site.siteName}"?`)) {
-            return;
-        }
+        const confirmed = window.confirm(
+            `Are you sure you want to delete "${site.siteName}"?`
+        );
+
+        if (!confirmed) return;
 
         try {
+            setDeletingId(site._id);
 
-            // await api.delete(`/sites/${site._id}`);
+            await api.delete(`/sites/${site._id}`);
 
             setSites((prev) =>
-
                 prev.filter((item) => item._id !== site._id)
             );
 
             toast.success("Site deleted successfully");
 
         } catch (error) {
-
-            console.error("Delete site error:", error);
+            console.error("Delete Site Error:", error);
 
             toast.error(
-                error.response?.data?.message || "Failed to delete site"
+                error.response?.data?.message ||
+                error.response?.data?.error ||
+                "Failed to delete site"
             );
 
+        } finally {
+            setDeletingId(null);
         }
     };
 
-
     // =================================================
-    // CHANGE STATUS
+    // CHANGE SITE STATUS
     // =================================================
     const handleStatusChange = async (site) => {
 
@@ -210,34 +211,42 @@ const Sites = () => {
                 : "ACTIVE";
 
         try {
+            setUpdatingStatusId(site._id);
 
-            // API request
-            // await api.patch(`/sites/${site._id}/status`, {
-            //     status: newStatus,
-            // });
+            const response = await api.patch(
+                `/sites/${site._id}/status`,
+                {
+                    status: newStatus,
+                }
+            );
 
-            // Update local state after successful API request
+            const updatedSite = response.data.site;
+
             setSites((prev) =>
                 prev.map((item) =>
                     item._id === site._id
-                        ? { ...item, status: newStatus }
+                        ? { ...item, status: updatedSite.status }
                         : item
                 )
             );
 
-            toast.success(`Site ${newStatus.toLowerCase()} successfully`);
-
-        } catch (error) {
-
-            console.error("Status change error:", error);
-
-            toast.error(
-                error.response?.data?.message || "Failed to update status"
+            toast.success(
+                `Site ${newStatus.toLowerCase()} successfully`
             );
 
+        } catch (error) {
+            console.error("Status Change Error:", error);
+
+            toast.error(
+                error.response?.data?.message ||
+                error.response?.data?.error ||
+                "Failed to update status"
+            );
+
+        } finally {
+            setUpdatingStatusId(null);
         }
     };
-
 
     // =================================================
     // FORM SUCCESS
@@ -248,7 +257,6 @@ const Sites = () => {
         fetchSites();
     };
 
-
     // =================================================
     // OPEN ADD MODAL
     // =================================================
@@ -257,15 +265,14 @@ const Sites = () => {
         setShowModel(true);
     };
 
-
     // =================================================
+    
     // OPEN EDIT MODAL
     // =================================================
     const handleEditSite = (site) => {
         setEditSite(site);
         setShowModel(true);
     };
-
 
     // =================================================
     // CLOSE MODAL
@@ -275,15 +282,18 @@ const Sites = () => {
         setEditSite(null);
     };
 
-
     // =================================================
     // INITIAL FETCH
     // =================================================
-    useEffect(() => {
-        fetchSites();
-    }, [fetchSites]);
 
 
+   useEffect(()=>{
+    fetchSites()
+
+  },[fetchSites])
+
+
+      if(loading) return <Loading/>
     // =================================================
     // UI
     // =================================================
@@ -293,6 +303,7 @@ const Sites = () => {
             {/* ========================================= */}
             {/* PAGE HEADER */}
             {/* ========================================= */}
+
             <div className="relative overflow-hidden rounded-3xl bg-gradient-to-br from-slate-900 via-blue-950 to-indigo-900 px-6 py-8 shadow-xl sm:px-8">
 
                 <div className="absolute -right-16 -top-20 h-64 w-64 rounded-full bg-blue-500/20 blur-3xl" />
@@ -334,10 +345,10 @@ const Sites = () => {
 
             </div>
 
-
             {/* ========================================= */}
             {/* STATISTICS */}
             {/* ========================================= */}
+
             <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-3">
 
                 <StatCard
@@ -378,13 +389,14 @@ const Sites = () => {
 
             </div>
 
-
             {/* ========================================= */}
             {/* SITES SECTION */}
             {/* ========================================= */}
+
             <div className="space-y-5">
 
                 {/* SECTION HEADING */}
+
                 <div className="flex flex-col justify-between gap-3 sm:flex-row sm:items-center">
 
                     <div>
@@ -404,15 +416,16 @@ const Sites = () => {
 
                 </div>
 
-
                 {/* ===================================== */}
                 {/* SEARCH AND FILTER */}
                 {/* ===================================== */}
+
                 <div className="rounded-2xl border border-slate-200/80 bg-white p-4 shadow-sm">
 
                     <div className="flex flex-col gap-3 md:flex-row">
 
                         {/* SEARCH */}
+
                         <div className="group relative flex-1">
 
                             <Search
@@ -422,7 +435,7 @@ const Sites = () => {
 
                             <input
                                 type="text"
-                                placeholder="Search by site name or address..."
+                                placeholder="Search by site name..."
                                 value={search}
                                 onChange={(e) => setSearch(e.target.value)}
                                 className="w-full rounded-xl border border-slate-200 bg-slate-50 py-3 pl-11 pr-10 text-sm text-slate-700 outline-none transition-all placeholder:text-slate-400 focus:border-blue-400 focus:bg-white focus:ring-4 focus:ring-blue-100"
@@ -439,8 +452,8 @@ const Sites = () => {
 
                         </div>
 
-
                         {/* STATUS FILTER */}
+
                         <div className="relative md:w-56">
 
                             <SlidersHorizontal
@@ -460,19 +473,22 @@ const Sites = () => {
 
                         </div>
 
-
                         {/* REFRESH */}
+
                         <button
                             onClick={fetchSites}
                             disabled={loading}
                             className="flex items-center justify-center gap-2 rounded-xl border border-slate-200 px-4 py-3 text-sm font-medium text-slate-600 transition-all hover:bg-slate-100 disabled:opacity-50"
                         >
-                            <RefreshCw size={16} className={loading ? "animate-spin" : ""} />
+                            <RefreshCw
+                                size={16}
+                                className={loading ? "animate-spin" : ""}
+                            />
                             Refresh
                         </button>
 
-
                         {/* RESET FILTER */}
+
                         {(search || selectedStatus) && (
                             <button
                                 onClick={() => {
@@ -489,10 +505,10 @@ const Sites = () => {
 
                 </div>
 
-
                 {/* ===================================== */}
                 {/* LOADING */}
                 {/* ===================================== */}
+
                 {loading ? (
 
                     <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
@@ -516,6 +532,7 @@ const Sites = () => {
                                     <div className="h-3 w-4/5 rounded bg-slate-100" />
                                     <div className="h-10 w-full rounded-lg bg-slate-100" />
                                 </div>
+
                             </div>
                         ))}
 
@@ -526,6 +543,7 @@ const Sites = () => {
                     /* ================================= */
                     /* EMPTY STATE */
                     /* ================================= */
+
                     <div className="rounded-3xl border border-dashed border-slate-300 bg-white px-5 py-16 text-center shadow-sm">
 
                         <div className="mx-auto flex h-20 w-20 items-center justify-center rounded-3xl bg-blue-50 text-blue-500">
@@ -579,6 +597,7 @@ const Sites = () => {
                     /* ================================= */
                     /* SITE CARDS */
                     /* ================================= */
+
                     <div className="grid grid-cols-1 gap-5 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
 
                         {filtered.map((site) => (
@@ -588,6 +607,8 @@ const Sites = () => {
                                 onEdit={handleEditSite}
                                 onDelete={handleDelete}
                                 onStatusChange={handleStatusChange}
+                                deleting={deletingId === site._id}
+                                updatingStatus={updatingStatusId === site._id}
                             />
                         ))}
 
@@ -597,10 +618,10 @@ const Sites = () => {
 
             </div>
 
-
             {/* ========================================= */}
             {/* ADD / EDIT MODAL */}
             {/* ========================================= */}
+
             {showModel && (
 
                 <div
@@ -614,6 +635,7 @@ const Sites = () => {
                     >
 
                         {/* MODAL HEADER */}
+
                         <div className="relative overflow-hidden bg-gradient-to-r from-blue-950 to-indigo-800 px-6 py-6 sm:px-8">
 
                             <div className="absolute -right-8 -top-12 h-40 w-40 rounded-full bg-white/10 blur-2xl" />
@@ -621,6 +643,7 @@ const Sites = () => {
                             <div className="relative flex items-center justify-between">
 
                                 <div>
+
                                     <div className="mb-2 flex items-center gap-2 text-xs font-medium text-blue-200">
                                         <Plus size={14} />
                                         SITE MANAGEMENT
@@ -635,6 +658,7 @@ const Sites = () => {
                                             ? "Update site information."
                                             : "Enter the details to register a new site."}
                                     </p>
+
                                 </div>
 
                                 <button
@@ -648,11 +672,12 @@ const Sites = () => {
 
                         </div>
 
-
                         {/* MODAL BODY */}
+
                         <div className="max-h-[75vh] overflow-y-auto p-5 sm:p-8">
 
                             <SiteForm
+                                key={editSite?._id || "new-site"}
                                 initialData={editSite}
                                 onSuccess={handleFormSuccess}
                                 onCancel={closeModal}
